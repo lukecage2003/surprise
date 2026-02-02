@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Be My Valentine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <style>
+    :root { --bg:#ffe4ec; --text:#2b0d1f; --yes:#22c55e; --no:#ef4444; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Poppins", system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .app { text-align: center; position: relative; z-index: 1; padding: 16px; }
+    .bear {
+      font-size: clamp(80px, 25vw, 120px);
+      display: inline-block;
+      margin-bottom: 8px;
+      user-select: none;
+    }
+    .title {
+      color: var(--text);
+      font-weight: 800;
+      font-size: clamp(26px, 6vw, 56px);
+      margin: 8px 0 24px;
+      letter-spacing: 0.5px;
+      line-height: 1.2;
+    }
+    .buttons { display: flex; gap: 16px; justify-content: center; align-items: center; flex-wrap: wrap; }
+    .btn {
+      border: 0;
+      border-radius: 14px;
+      padding: 14px 28px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 120ms ease;
+      will-change: transform;
+      touch-action: manipulation; /* améliore la réactivité tactile */
+    }
+    .btn:active { transform: translateY(1px) scale(0.99); }
+    .btn.yes { background: var(--yes); box-shadow: 0 10px 26px rgba(34, 197, 94, 0.28); }
+    .btn.no  { background: var(--no);  box-shadow: 0 10px 26px rgba(239, 68, 68, 0.28); position: relative; }
+    .badge {
+      position: fixed; right: 12px; bottom: 12px;
+      background: rgba(255,255,255,0.92);
+      border-radius: 12px; padding: 8px 12px;
+      color: var(--text); font-weight: 700;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.12);
+      z-index: 3;
+    }
+    .badge .heart { color: #ff4a6e; }
+    .overlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    }
+    .fly {
+      position: absolute;
+      font-size: 24px;
+      opacity: 0.9;
+      animation: drift linear forwards;
+      filter: drop-shadow(0 4px 10px rgba(255, 70, 120, 0.35));
+    }
+    @keyframes drift {
+      0%   { transform: translateY(100vh) rotate(0deg) scale(0.9); opacity: 0; }
+      8%   { opacity: 1; }
+      100% { transform: translateY(-10vh) rotate(360deg) scale(1.15); opacity: 0; }
+    }
+    .modal {
+      position: fixed; inset: 0; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.35); z-index: 4;
+      padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .card {
+      background: #fff; color: var(--text);
+      border-radius: 18px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.25);
+      max-width: 460px; width: 100%;
+      padding: 24px;
+      text-align: center;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 28px; }
+    .card p { margin: 0; font-size: 18px; }
+
+    /* Séquence émotionnelle */
+    .msg-overlay {
+      position: fixed; inset: 0;
+      background: rgba(255, 228, 236, 0.98);
+      display: none;
+      align-items: center; justify-content: center;
+      z-index: 10;
+      padding: 20px;
+      text-align: center;
+    }
+    .msg-overlay.active { display: flex; }
+    .msg-text {
+      font-size: clamp(32px, 6vw, 64px);
+      font-weight: 800;
+      color: #e11d48;
+      opacity: 0;
+      transform: translateY(20px) scale(0.95);
+      transition: all 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .msg-text.show { opacity: 1; transform: translateY(0) scale(1); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .fly { animation: none; }
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" role="main" aria-label="Valentine invitation">
+    <div class="bear" aria-hidden="true">🐼💐💘</div>
+    <div class="title">Veux-tu être ma Valentine Lulu&nbsp;?</div>
+    <div class="buttons">
+      <button class="btn yes" id="yesBtn" aria-label="Oui">Oui</button>
+      <button class="btn no"  id="noBtn"  aria-label="Non">Non</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+
+  <div class="badge">Créé avec <span class="heart">❤️</span></div>
+
+  <div class="modal" id="modal" aria-modal="true" role="dialog">
+    <div class="card">
+      <h2>Génial&nbsp;! 💘</h2>
+      <p>J’ai hâte de fêter ça avec toi, Lulu.</p>
+    </div>
+  </div>
+
+  <!-- Séquence de messages -->
+  <div class="msg-overlay" id="msgOverlay">
+    <div class="msg-text" id="msgText"></div>
+  </div>
+
+  <!-- Musique : Mario - Let Me Love You (Instrumental) + Fallback -->
+  <audio id="bgMusic" loop preload="auto">
+    <!-- Source 1 : InstrumentalFx -->
+    <source src="https://instrumentalfx.co/wp-content/upload/12/Mario-Let-Me-Love-You-instrumentalfx.mp3" type="audio/mp3">
+    <!-- Source 2 : Hipstrumentals -->
+    <source src="https://hipstrumentals.com/wp-content/uploads/2022/06/Mario-Let-Me-Love-You-Instrumental-Prod.-By-Scott-Storch.mp3" type="audio/mp3">
+    <!-- Source 3 : Fallback romantique sûr (Pixabay) au cas où les autres bloquent le hotlinking -->
+    <source src="https://cdn.pixabay.com/download/audio/2022/10/25/audio_14566d7351.mp3" type="audio/mp3">
+  </audio>
+
+  <script>
+    const overlay = document.getElementById("overlay");
+    const yes = document.getElementById("yesBtn");
+    const no  = document.getElementById("noBtn");
+    const modal = document.getElementById("modal");
+    const msgOverlay = document.getElementById("msgOverlay");
+    const msgText = document.getElementById("msgText");
+    const bgMusic = document.getElementById("bgMusic");
+
+    // Séquence de messages à afficher
+    const messages = [
+      "Attends...",
+      "Tu pensais que c'était fini ?",
+      "Lucie...",
+      "Tu es la personne la plus incroyable...",
+      "Que je connaisse ❤️",
+      "Prête pour la suite ?",
+      "3...",
+      "2...",
+      "1..."
+    ];
+
+    async function playSequence() {
+      msgOverlay.classList.add("active");
+      
+      for (const txt of messages) {
+        msgText.textContent = txt;
+        msgText.classList.remove("show");
+        
+        // Petit délai pour reset l'anim
+        await new Promise(r => setTimeout(r, 50));
+        
+        msgText.classList.add("show");
+        parler(txt); // On lit aussi le message
+        
+        // Temps de lecture
+        await new Promise(r => setTimeout(r, 2000 + txt.length * 50));
+        
+        msgText.classList.remove("show");
+        await new Promise(r => setTimeout(r, 400)); // Temps de disparition
+      }
+      
+      msgOverlay.classList.remove("active");
+      showFinal();
+    }
+  
+    // --- Garde anti double-déclenchement (pointer + click) ---
+    let lastYesTs = 0;
+    function handleYes() {
+      const now = Date.now();
+      if (now - lastYesTs < 400) return; // évite double (pointerup + click)
+      lastYesTs = now;
+      
+      // Lance la musique
+      if (bgMusic) {
+        bgMusic.volume = 1.0;
+        bgMusic.play().catch(e => console.warn("Audio play failed:", e));
+      }
+
+      // Lance la séquence au lieu de la fin directe
+      playSequence();
+    }
+
+    function showFinal() {
+      modal.classList.add("open");
+      parler("Génial ! Lucie, tu es ma Valentine !");
+      
+      // Secousse de joie
+      document.body.classList.add("shake");
+      setTimeout(() => document.body.classList.remove("shake"), 500);
+
+      // 1. Pluie de cœurs massive
+      startHeartRain();
+
+      // 2. Feux d'artifice ULTRA intenses (10 secondes)
+      const duration = 10 * 1000;
+      const animationEnd = Date.now() + duration;
+      const defaults = { startVelocity: 45, spread: 360, ticks: 100, zIndex: 9999 };
+
+      const randomInRange = (min, max) => Math.random() * (max - min) + min;
+
+      const interval = setInterval(function() {
+        const timeLeft = animationEnd - Date.now();
+
+        if (timeLeft <= 0) {
+          return clearInterval(interval);
+        }
+
+        const particleCount = 80 * (timeLeft / duration);
+        
+        // Tirs latéraux
+        confetti(Object.assign({}, defaults, { 
+          particleCount, 
+          origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 },
+          colors: ['#ff0000', '#ffa500', '#ffff00', '#ff00ff']
+        }));
+        confetti(Object.assign({}, defaults, { 
+          particleCount, 
+          origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 },
+          colors: ['#ff4a6e', '#ffe4ec', '#ffffff', '#00ffff']
+        }));
+      }, 200);
+
+      // 3. Explosions majeures périodiques
+      for(let i=0; i<5; i++) {
+        setTimeout(() => {
+          confetti({
+            particleCount: 200,
+            spread: 160,
+            origin: { y: 0.6 },
+            colors: ['#e11d48', '#22c55e', '#fb7185', '#ffd700'],
+            shapes: ['circle', 'square', 'star'],
+            scalar: 1.5,
+            zIndex: 10000
+          });
+        }, i * 1500 + 500);
+      }
+    }
+
+    function startHeartRain() {
+      const hearts = ["❤️", "💖", "💘", "💝", "💕", "💓", "💗"];
+      for (let i = 0; i < 150; i++) {
+        setTimeout(() => {
+          const el = document.createElement("div");
+          el.classList.add("heart-rain");
+          el.innerText = hearts[Math.floor(Math.random() * hearts.length)];
+          el.style.left = Math.random() * 100 + "vw";
+          el.style.animationDuration = (Math.random() * 2 + 3) + "s"; // 3-5s
+          el.style.fontSize = (Math.random() * 20 + 20) + "px";
+          document.body.appendChild(el);
+          setTimeout(() => el.remove(), 5000);
+        }, i * 50); // Étale la création sur 7.5s
+      }
+    }
+  
+    // Remplace/complète les handlers pour couvrir mobile + desktop
+    yes.addEventListener("pointerup", handleYes);
+    yes.addEventListener("click", handleYes); // secours
+  
+    function moveNo() {
+      const pad = 20;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = no.offsetWidth;
+      const h = no.offsetHeight;
+      const x = Math.random() * (vw - w - pad * 2) + pad;
+      const y = Math.random() * (vh - h - pad * 2) + pad;
+      no.style.position = "fixed";
+      no.style.left = x + "px";
+      no.style.top  = y + "px";
+    }
+  
+    // “Non” esquive au toucher et au survol
+    const handleNo = (e) => { e.preventDefault(); moveNo(); parler("Héhé, attrape-moi si tu peux !"); };
+    no.addEventListener("pointerdown", handleNo);  // tactile
+    no.addEventListener("mouseenter", handleNo);   // desktop
+    no.addEventListener("focus", handleNo);
+    no.addEventListener("click", handleNo);        // secours
+  
+    // --- TTS français, priorité à la voix "Lucie" ---
+    const VOIX_PREFEREE = "Lucie";
+    let voixSelectionnee = null;
+  
+    function choisirVoixFr() {
+      const voices = speechSynthesis.getVoices();
+      voixSelectionnee =
+        voices.find(v => v.name.toLowerCase().includes(VOIX_PREFEREE.toLowerCase())) ||
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith("fr")) ||
+        voices.find(v => /fr|french/i.test(v.name)) || null;
+    }
+    choisirVoixFr();
+    speechSynthesis.onvoiceschanged = choisirVoixFr;
+  
+    function parler(texte) {
+      if (!("speechSynthesis" in window)) return;
+      const u = new SpeechSynthesisUtterance(texte);
+      if (voixSelectionnee) u.voice = voixSelectionnee;
+      u.lang = "fr-FR";
+      u.rate = 1;
+      u.pitch = 1;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }
+  
+    function burst(count = 36) {
+      const set = ["❤️", "💖", "💘", "💕", "💓"];
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement("span");
+        el.className = "fly";
+        el.textContent = set[Math.floor(Math.random() * set.length)];
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.animationDuration = (3 + Math.random() * 3.2) + "s";
+        overlay.appendChild(el);
+        setTimeout(() => el.remove(), 7000);
+      }
+    }
+
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") modal.classList.remove("open"); });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) modal.classList.remove("open");
+    });
+  </script>
+</body>
+</html>
